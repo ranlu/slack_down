@@ -8,10 +8,6 @@ from markdown.blockparser import BlockParser
 from markdown.blockprocessors import BlockProcessor
 from markdown.extensions import Extension
 from markdown.inlinepatterns import (
-    EMPHASIS_RE,
-    STRONG_RE,
-    AsteriskProcessor,
-    EmStrongItem,
     InlineProcessor,
     SimpleTagPattern,
     SubstituteTagInlineProcessor,
@@ -71,14 +67,6 @@ class AtChannelInlineProcessor(InlineProcessor):
         el.set("class", "mention")
         el.text = self.callback(m.groupdict().get("label"), m.groupdict().get("label"))
         return el, m.start(0), m.end(0)
-
-
-class SlackAsteriskProcessor(AsteriskProcessor):
-    PATTERNS = [
-        # Remove regular strong/em patterns
-        EmStrongItem(re.compile(STRONG_RE, re.DOTALL | re.UNICODE), "single", "em"),
-        EmStrongItem(re.compile(EMPHASIS_RE, re.DOTALL | re.UNICODE), "single", "strong"),
-    ]
 
 
 class SlackAutolinkInlineProcessor(InlineProcessor):
@@ -251,7 +239,20 @@ class SlackExtension(Extension):
     def extendMarkdown(self, md):
         # Del only if no space betweens
         md.inlinePatterns.register(DelInlineProcessor(DEL_PATTERN_ER, md), "del", 1)
-        md.inlinePatterns.register(SlackAsteriskProcessor(r"\*"), "slack_em_strong", 60)
+        if hasattr(md, "delimiters"):
+            # Markdown 3.11.1+ shares one processor for * and _; only reverse the tags for *.
+            md.delimiters.add("*", "em,strong")
+        else:
+            from markdown.inlinepatterns import EMPHASIS_RE, STRONG_RE, AsteriskProcessor, EmStrongItem
+
+            class SlackAsteriskProcessor(AsteriskProcessor):
+                PATTERNS = [
+                    EmStrongItem(re.compile(STRONG_RE, re.DOTALL | re.UNICODE), "single", "em"),
+                    EmStrongItem(re.compile(EMPHASIS_RE, re.DOTALL | re.UNICODE), "single", "strong"),
+                ]
+
+            md.inlinePatterns.register(SlackAsteriskProcessor(r"\*"), "slack_em_strong", 60)
+            md.inlinePatterns.deregister("em_strong")
 
         md.inlinePatterns.register(SlackAutolinkInlineProcessor(AUTOLINK_RE, md), "autolink", 120)
         md.inlinePatterns.register(SlackNewLine(LINE_BREAK_RE, "br"), "new_break", 130)
@@ -292,7 +293,6 @@ class SlackExtension(Extension):
         md.parser.blockprocessors.register(ParagraphProcessor(md.parser), "paragraph", 10)
 
         md.preprocessors.deregister("html_block")
-        md.inlinePatterns.deregister("em_strong")
         md.inlinePatterns.deregister("linebreak")
         md.treeprocessors.deregister("prettify")
 

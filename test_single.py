@@ -1,3 +1,5 @@
+import markdown
+
 import slack_md
 
 
@@ -13,6 +15,16 @@ def test_em():
     md = "This is a _test_ with _some italicized_ text in it"
     out = "<p>This is a <em>test</em> with <em>some italicized</em> text in it</p>"
     assert slack_md.convert(md) == out
+
+
+def test_slack_emphasis_on_reused_converter():
+    md = markdown.Markdown(extensions=[slack_md.SlackExtension()])
+    assert md.convert("*bold _italic_*") == "<p><strong>bold <em>italic</em></strong></p>"
+    assert md.reset().convert("**italic** __bold__") == "<p><em>italic</em> <strong>bold</strong></p>"
+
+
+def test_literal_asterisks():
+    assert slack_md.convert(r"\*literal\* and `*code*`") == "<p>*literal* and <code>*code*</code></p>"
 
 
 def test_not_inner_underscore():
